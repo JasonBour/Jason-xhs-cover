@@ -270,7 +270,8 @@ def render(base, out, split=None, top=None, bottom=None,
            title_stroke=TITLE_STROKE, title_w=TITLE_W,
            width=1080, height=1440, offset_y=0,
            shadow=True, veil='auto', veil_color=VEIL_COLOR, veil_peak=VEIL_PEAK,
-           align='left', bot_cap=BOT_SIZE_CAP, demo_grid=False):
+           align='left', bot_cap=BOT_SIZE_CAP, demo_grid=False,
+           title_shadow_alpha=TITLE_SHADOW_ALPHA):
     W, H = width, height
 
     img = crop_to_ratio(Image.open(base).convert('RGB'), W / H).resize(
@@ -351,14 +352,16 @@ def render(base, out, split=None, top=None, bottom=None,
 
     # ---- 阴影
     if shadow:
-        # 标题：轻度右下投影（参考图是柔和影，不加暗晕，免得糊掉蓝字薄边）
+        # 标题：默认一层右下柔影；--title-shadow 调高时同步加深偏移与模糊，
+        # 从"柔影"过渡到"实影"，用来救「亮底 + 冷色标题」对比不足的情况
         ta = title_stage.getchannel('A')
         tsil = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-        tsil.paste((0, 0, 0, TITLE_SHADOW_ALPHA), (0, 0), ta)
+        tsil.paste((0, 0, 0, title_shadow_alpha), (0, 0), ta)
+        k = 1.0 + max(0, title_shadow_alpha - TITLE_SHADOW_ALPHA) / 255.0 * 1.7
         tsh = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-        tsh.alpha_composite(tsil, (round(W * SHADOW_DX * 1.4),
-                                   round(H * SHADOW_DY * 1.6)))
-        tsh = tsh.filter(ImageFilter.GaussianBlur(max(1.5, W * SHADOW_BLUR * 1.3)))
+        tsh.alpha_composite(tsil, (round(W * SHADOW_DX * 1.4 * k),
+                                   round(H * SHADOW_DY * 1.6 * k)))
+        tsh = tsh.filter(ImageFilter.GaussianBlur(max(1.5, W * SHADOW_BLUR * 1.3 * k)))
         img = Image.alpha_composite(img, tsh)
 
         # 底行：暗晕 + 实影（白字必须够狠，压在人物身上也要看清）
@@ -410,6 +413,9 @@ def main():
                     help='画布宽，高度自动按 3:4 计算（全库统一 3:4）')
     ap.add_argument('--offset-y', type=int, default=0, help='整块上下微调')
     ap.add_argument('--no-shadow', action='store_true')
+    ap.add_argument('--title-shadow', type=int, default=TITLE_SHADOW_ALPHA,
+                    help='标题阴影浓度 0-255，默认 175；240-255 会连带加深偏移与模糊，'
+                         '用于「亮底 + 冷色标题」看不清时救对比')
     ap.add_argument('--veil', default='auto',
                     help='底带强度：0-220，或 auto（按底图明暗自动定，默认）')
     ap.add_argument('--veil-color', default=VEIL_COLOR,
@@ -423,7 +429,8 @@ def main():
                offset_y=a.offset_y, shadow=not a.no_shadow,
                veil=(a.veil if a.veil == 'auto' else int(a.veil)),
                veil_color=a.veil_color,
-               align=a.align, bot_cap=a.bot_cap, demo_grid=a.demo_grid)
+               align=a.align, bot_cap=a.bot_cap, demo_grid=a.demo_grid,
+               title_shadow_alpha=a.title_shadow)
     W, H = p['size']
     print(f"saved: {a.out}  {W}x{H}  veil={p['veil']}")
     for r in p['records']:
